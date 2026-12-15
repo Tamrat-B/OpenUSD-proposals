@@ -315,17 +315,17 @@ This establishes a global anchor using:
 
 - Latitude: 48.8584 N
 - Longitude: 2.2945 E
-- Altitude: 33.0 m (Height above the WGS84 ellipsoid).
+- Altitude: 33.0 m (Height above the WGS 84 ellipsoid).
 
 The runtime engine then performs an Earth-Centered, Earth-Fixed (ECEF) conversion and a rotation into a Local Tangent Plane, such as East-North-Up (ENU).
 
 ### Limitations of only using a WGS 84 anchor point
 
-While likely sufficient for visual effects work, the above method is inadequate for high-precision Survey and Construction for two primary reasons:
+While likely sufficient for visual effects work, the above method is inadequate for high-precision survey and construction for two primary reasons:
 
-1. Datum Ambiguity: The term "WGS84" technically denotes a Datum Ensemble with an inherent low accuracy of approximately 2 meters. WGS84 coordinates are dynamic, changing over time due to tectonic plate motions, and up to 10 cm per year. High-accuracy workflows may require a specific datum realization and coordinate epoch. Coordinate-epoch representation and epoch-dependent resolution are deferred under [question 15](#roadmap-question-15-coordinate-epochs). Observation times and USD time codes do not establish a coordinate epoch.
+1. Datum Ambiguity: The term "WGS 84" technically denotes a Datum Ensemble with an inherent low accuracy of approximately 2 meters. WGS 84 coordinates are dynamic, changing over time due to tectonic plate motion, by up to 10 cm per year. High-accuracy workflows may require a specific datum realization and coordinate epoch. Coordinate-epoch representation and epoch-dependent resolution are deferred under [question 15](#roadmap-question-15-coordinate-epochs). Observation times and USD time codes do not establish a coordinate epoch.
 
-2. Axis Orientation: The current definition of "USD North" lacks the precision needed to align with the "True North" of a national geodetic Coordinate Reference System (CRS). Furthermore, AECO projects often require heights to be referenced to the geoid (orthometric height) for gravity-dependent systems, such as drainage. Current USD methods cannot precisely align with local vertical systems (like IGN 69) or map projections (like Lambert 93), which for example are the official systems used for AECO projects in France.
+2. Axis Orientation: The current definition of "USD North" lacks the precision needed to align with the "True North" of a national geodetic Coordinate Reference System (CRS). Furthermore, AECO projects often require heights to be referenced to the geoid (orthometric height) for gravity-dependent systems, such as drainage. Current USD methods cannot precisely align with local vertical systems (like IGN 69) or map projections (like Lambert-93), which are, for example, the official systems used for AECO projects in France.
 
 ## Encoding the CRS: OGC WKT 2 (ISO 19162:2019)
 
@@ -355,18 +355,20 @@ under question 10; pretty-printing in this document is not the stored normal for
 
 #### WGS 84 ENU (east-north-up) local tangent plane
 
-The following WKT string expresses, as a shared coordinate system, the
-georeference that the `WGS84ReferencePositionAPI`
-[case study](#case-study-for-the-wgs-84-approach) carries as a scene-level
-position. It defines a 3D local coordinate system centered at the Eiffel Tower
-with east, north and up axes. A model's separate CRS placement attributes locate it
-within that system; ordinary USD transforms apply after CRS placement and
-resolution under the [decision on question 2](#decision-on-question-2-crs-placement-attributes).
-The CRS definition and model placement retain their distinct roles under
-requirement 2. Authored unit and up-axis conformance is the decision on question
-4; the initial component profile and its extension boundary are specified
-under [position components](#position-components). See
-[Stage metadata](#stage-metadata-metersperunit-and-upaxis).
+The following WKT string expresses the georeference that the
+`WGS84ReferencePositionAPI` [case study](#case-study-for-the-wgs-84-approach)
+carries as a scene-level position, but as a shared coordinate system: a 3D local
+coordinate system centered at the Eiffel Tower, with east, north and up axes.
+
+The CRS definition and the model placement keep distinct roles (requirement 2).
+A model's separate CRS placement attributes locate it within that system, and
+ordinary USD transforms apply after CRS placement and resolution
+([decision on question 2](#decision-on-question-2-crs-placement-attributes)).
+
+Authored unit and up-axis conformance follows the decision on question 4 (see
+[Stage metadata](#stage-metadata-metersperunit-and-upaxis)). The initial
+component profile and its extension boundary are specified under
+[position components](#position-components).
 
 ```lisp
 GEODCRS["Local Tangent Plane at Eiffel Tower",
@@ -2062,8 +2064,8 @@ Resolve placement opinions, defaults, blocks and sample times using
 [Core value resolution](https://github.com/aousd/specifications-public/blob/main/core/1.0.1/core_spec.md#value-resolution),
 including layer/reference time offsets and value clips. Position interpolates
 in its recorded CRS using Core. For orientation, select the applicable composed
-angle samples first, convert each selected tuple by the rotation convention
-above, then evaluate the physical orientation. Do not convert an already
+angle samples first, convert each selected tuple by the
+[rotation convention](#geospatial-model-attitude-and-stage-axes), then evaluate the physical orientation. Do not convert an already
 component-interpolated `double3`: ordinary Core tuple interpolation is not this
 geospatial orientation evaluation.
 
@@ -2091,7 +2093,8 @@ and physical orientation before CRS conversion; do not infer longitude
 unwrapping, a motion model or a coordinate epoch.
 
 For a model, let `F(x)` be the intrinsic finite point map defined by the
-placement position, stage-to-ENU mapping and geospatial attitude above. `x` is
+placement position, stage-to-ENU mapping and geospatial attitude in
+[CRS association and model placement](#crs-association-and-model-placement). `x` is
 the point in the prim's authored local stage coordinates, before ordinary
 xformOps. Let `W` be the nearest strictly enclosing direct binding's CRS, or
 the source CRS if none exists. An invalid controlling binding fails; it is not
@@ -2112,10 +2115,12 @@ ordered as authored. The anchor's own stack is the post-placement adjustment in 
 Descendant stacks retain their ordinary model-local meaning: let `D` be their
 Core product below the anchor, including writer-authored conformance. They
 define the model-local point supplied to the intrinsic placement, `F(x * D)`.
-Author feedback supports this distinction, which makes the broad
+This distinction is agreed under the
+[decision on question 3](#decision-on-question-3-working-context-and-placement-order).
+It makes the broad
 "transforms afterward" wording precise without changing an asset's ordinary
 local-frame hierarchy. The complete chart and reset convention remains a
-candidate; agreement on the distinction does not assert whole-contract adoption.
+review candidate; agreement on the distinction does not assert whole-contract adoption.
 Interpreting raw child translations in working-grid axes would instead change
 their meaning when the model's geospatial attitude changes. A descendant reset removes the
 ordinary contributions above that reset, but retains inherited geospatial
@@ -2143,7 +2148,7 @@ domain chart has the working CRS zero as origin, since the domain has no model
 placement origin; use ordinary pivots to choose another adjustment origin.
 A nonidentity adjustment of an absolute geographic domain requires an explicitly
 enclosing Cartesian working CRS with a declared relation to that domain.
-Without it, the adjustment is unsupported; the reader must not invent a tangent
+Without it, the adjustment is unsupported; the geospatial reader must not invent a tangent
 origin. Identity adjustments still permit geographic coordinate queries and
 associated Cartesian scene results. This limits the adjustment convention,
 not geographic source data, global coverage or analytical access.
@@ -2287,7 +2292,7 @@ Mixing feet and metres in an unconverted norm is not a distance measure.
 
 For 3D geographic coordinate queries, the positional agreement distance is the
 Euclidean separation after conversion to the associated geocentric Cartesian
-CRS specified above. The required height/datum conversion must succeed; a surface
+CRS specified under [question 9](#queries-scene-charts-and-instances). The required height/datum conversion must succeed; a surface
 distance must not substitute for an unavailable 3D comparison. Also report
 angular component residuals, ellipsoidal horizontal surface distance using the
 existing [inverse geodesic](https://proj.org/en/stable/geodesic.html), and height
@@ -2295,8 +2300,8 @@ difference in metres in the same declared vertical reference. These diagnostics
 have distinct meanings; degrees and metres are not Cartesian components.
 A 2D geographic query supports horizontal surface-distance comparison only,
 explicitly named as such, and supplies no physical 3D distance. These are
-proposed comparison conventions, not an OGC-mandated metric or an adopted call
-decision. Geographic scene results use their identified Cartesian chart.
+proposed comparison conventions, not an OGC-mandated metric or a decision adopted
+in the group's calls. Geographic scene results use their identified Cartesian chart.
 An acceptance distance is supplied by the request or documented comparison
 case, not guessed after seeing the results or stored in an undocumented scene
 attribute.
@@ -2305,7 +2310,7 @@ attribute.
 
 **Writer.** Publishers explicitly bake a derived copy and declare its sampling and coverage.
 
-**Reader.** Ordinary USD consumers use the baked geometry and transforms without resolving source placement again.
+**Consumer.** Ordinary USD consumers use the baked geometry and transforms without resolving source placement again.
 
 **Proposed clarification of question 14 using existing USD fields.** A resolved
 export is a new authored dataset in its recorded Target CRS. Baking resolved
@@ -2369,21 +2374,21 @@ bound; export is not required to reuse only the source sample times.
 Observation dates and measurement values
 retain their own associations and are not inferred from USD time codes.
 
-A reader evaluates the exported authored samples under Core value resolution
+A consumer evaluates the exported authored samples under Core value resolution
 in their recorded Target CRS. This differs from interpolating the original
 source samples before CRS conversion: the equatorial example in requirement
 20 produces a surface midpoint from source longitude samples, but a chord
 midpoint from two exported ECEF endpoints. An exporter claiming to preserve
 the original trajectory between samples must provide sufficient samples to
-meet a stated bound over that time range and identify the existing reader
+meet a stated bound over that time range and identify the existing consumer
 interpolation setting covered by that bound. A claim for linear interpolation
 does not establish the held result, or conversely. Recording two sample times
 alone does not establish a between-sample preservation claim.
 
 Core defines held and linear stage interpolation, with linear as the default,
-but how a reader selects that stage setting is implementation-defined. This
+but how a consumer selects that stage setting is implementation-defined. This
 proposal adds no authored interpolation-mode field. Sampling-policy provenance
-or a requirement to force a reader's interpolation setting would be a separate
+or a requirement to force a consumer's interpolation setting would be a separate
 model decision; the proposed record here establishes the actual sample times
 and time-code scale, not an unrecorded sample-generation history.
 
