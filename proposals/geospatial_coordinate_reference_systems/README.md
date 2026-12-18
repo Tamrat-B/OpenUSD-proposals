@@ -47,15 +47,17 @@ before choosing a design. **Where should the surveyor mark the entrance
 on the ground?**
 
 In the revised design, the entrance is 20 metres to the right and
-140 metres up the plan from the center of the tower’s base. The surveyor
-needs a position on the city’s map grid. Which way is north on the plan?
-Where is the tower’s center on that grid?
+140 metres up the plan from the center of the tower’s base. To see how
+the entrance lines up with the path, the surveyor needs the whole scene
+on the same map grid. Where is the tower’s center on that grid? Which
+way is north on the plan?
 
 ![The entrance has local offsets of 20 and 140 metres. Two placements put it at grid coordinates (932, 2124) and (1032, 2124). Only the first matches the surveyed tower center at (1000, 2000).](figures/eiffel/survey-grid.png)
 
-*Illustrative plan and grid coordinates. Shifting the whole scene 100 metres
-east leaves the visitor’s view unchanged. It moves the surveyor’s mark
-by 100 metres on the grid.*
+*The numbers are illustrative and do not give the site’s actual coordinates
+in France’s RGF93 system. Shifting the whole scene 100 metres east leaves
+the visitor’s view unchanged but moves the surveyor’s mark by 100 metres
+on the grid.*
 
 Suppose the survey puts the tower’s center at (1000, 2000) and gives
 the direction from the tower to the bridge. At the scale and orientation
@@ -63,9 +65,19 @@ shown, the entrance lies 68 metres west and 124 metres north of the
 tower’s center on the grid. That puts it at **(932, 2124)**.
 
 A coordinate reference system (CRS) tells the surveyor where those grid
-coordinates lie on Earth. The plan shows only the horizontal position.
-To check whether the threshold will be level with the path, the team
-also needs to know what each height is measured from.
+coordinates lie on Earth. The surveyor’s CRS is the
+[**Target CRS**](#decision-on-question-8-target-crs-selection) for this
+task. The application locates the whole scene in that CRS, even if the
+architect and the survey team used different CRSs for their models.
+
+The plan shows only the horizontal position. To check whether the
+threshold will be level with the path, the team also needs to know
+what each height is measured from.
+
+> **Which grid would a surveyor use in Paris?** A surveyor could use
+> the national Lambert-93 grid or choose a regional grid such as CC49
+> to reduce the difference between distances on the map and on the ground.
+> Both use [France’s RGF93 reference system](https://geodesie.ign.fr/que-sont-les-projections-lambert-93-et-coniques-conformes-9-zones).
 
 ### What needs to travel with the scene?
 
@@ -75,7 +87,7 @@ right. If the team saves only that result, another application cannot
 recover the link to the survey from the geometry alone.
 
 That link matters as soon as the design changes. If the jury picks a
-better spot on the walk, the surveyor can measure it on the city grid.
+better spot on the walk, the surveyor can measure it on the same grid.
 With the CRS and model placement recorded in USD, the architect’s
 application can put the entrance at the new spot without anyone having
 to line up the site again.
