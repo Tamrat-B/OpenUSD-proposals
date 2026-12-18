@@ -3,134 +3,135 @@
 ## Contributors
 
 - **Esri** (Tamrat Belayneh, Simon Haegler)
-- **Nvidia** (Aaron Luk)
+- **NVIDIA** (Aaron Luk)
 - **Trimble** (Sébastien Vielliard)
 - The case study, the WKT encoding section and the runtime coordinate
   transformation section are Sébastien Vielliard's work.
 - Also draws on work by David de Koning, Sébastien Vielliard, Simon Haegler
   and Tamrat Belayneh in the AOUSD AECO Interest Group.
 
-## Introduction
+## Abstract
 
-This proposal introduces first-class support for
-**Geospatial Coordinate Reference Systems (CRS)** in OpenUSD.
-It defines CRS definition, binding and external-association schemas that allow USD scenes to declare
-*where on a celestial body* their 3D content is located,
-enabling interoperability with GIS, AECO, digital twin,
-and simulation workflows that require real-world positioning.
+This proposal defines how to record a model’s real-world position and
+orientation in OpenUSD using a coordinate reference system (CRS).
+It specifies how applications can combine models from different CRSs
+for visualization and simulation while preserving the original coordinates.
+Applications can also analyze measurements by location and time without
+creating geometry.
 
-The core idea is simple:
-a CRS definition is stored as an OGC WKT string on a typed prim,
-and an applied schema associates that CRS with content in the composed scene.
-For model placement, authored position and geospatial model attitude supply
-the inputs to CRS resolution. Convergence, distance scale and distortion are
-computed results. Ordinary USD transforms adjust the resolved placement.
-Non-visual datasets associate native coordinate domains with the same CRS
-definitions, independently of optional visualization.
-Child prims inherit their parent's CRS binding,
-and a runtime reprojection pipeline transforms geometry
-between different CRS zones within a single composed stage.
-
-This proposal is the result of collaborative work
-within the AOUSD AECO Interest Group,
-with contributions from Esri, NVIDIA, and Trimble.
+![Georeferencing in OpenUSD. Record how a model sits on a map, combine sources without rewriting them, analyze measurements by place and time, and compare positions across applications.](geospatial-abstract.png)
 
 ## Motivation
 
-### The geospatial gap in OpenUSD
+### What will visitors experience as they approach the Eiffel Tower?
 
-OpenUSD provides a powerful scene description framework
-with rich support for geometry, materials, lighting, and physics.
-However, it currently has no mechanism to express
-*where a scene is located in or on a celestial body*.
+From the bridge over the Seine, the Eiffel Tower is hard to miss. How
+easy is it to find your way once you reach the gardens? When Paris held
+a [design competition](https://www.gp-b.com/site-tour-eiffel) to improve
+the visitor experience, four teams could try out their designs in a
+[shared 3D model of the site](https://adsknews.autodesk.com/en/news/eiffel-tower-grand-site-unveiled-3d-first-time-thanks-bim/).
 
-A building model authored in USD can describe its shape,
-appearance, and internal structure in exquisite detail —
-but there is no standard way to say
-"this building sits at 34.0561°N, 117.1956°W"
-or "these coordinates are in UTM zone 11N."
+Imagine a landscape architect using Universal Scene Description (USD)
+to assemble a similar scene from separate models of the bridge, gardens
+and tower. The architect adds an information pavilion. Can visitors on
+the bridge see the entrance and still see through the tower’s arch?
 
-This is not a niche requirement.
-Every AECO project, every digital twin,
-every GIS visualization, and every urban simulation
-needs to place 3D content at real-world coordinates.
-Without a standard mechanism, each tool and pipeline
-invents its own custom metadata,
-leading to data loss at interchange boundaries
-and preventing true interoperability.
+![Two plans of the same site. Trees hide the first entrance from the visitor on the bridge. Moving the pavilion closer to the bridge brings the entrance into view.](figures/eiffel/pavilion-sightlines.png)
+
+*Moving the pavilion clears the sightline to the entrance (orange).
+The view through the arch (blue) stays open in both designs.*
+
+The relative positions of the bridge, trees and buildings are enough
+to compare the two designs. Now the jury wants to walk the route
+before choosing a design. **Where should the surveyor mark the entrance
+on the ground?**
+
+In the revised design, the entrance is 20 metres to the right and
+140 metres up the plan from the center of the tower’s base. To see how
+the entrance lines up with the path, the surveyor needs the whole scene
+on the same map grid. Where is the tower’s center on that grid? Which
+way is north on the plan?
+
+![The entrance has local offsets of 20 and 140 metres. Two placements put it at grid coordinates (932, 2124) and (1032, 2124). Only the first matches the surveyed tower center at (1000, 2000).](figures/eiffel/survey-grid.png)
+
+*The numbers are illustrative and do not give the site’s actual coordinates
+in France’s RGF93 system. Shifting the whole scene 100 metres east leaves
+the visitor’s view unchanged but moves the surveyor’s mark by 100 metres
+on the grid.*
+
+Suppose the survey puts the tower’s center at (1000, 2000) and gives
+the direction from the tower to the bridge. At the scale and orientation
+shown, the entrance lies 68 metres west and 124 metres north of the
+tower’s center on the grid. That puts it at **(932, 2124)**.
+
+A coordinate reference system (CRS) tells the surveyor where those grid
+coordinates lie on Earth. The surveyor’s CRS is the
+[**Target CRS**](#decision-on-question-8-target-crs-selection) for this
+task. The application locates the whole scene in that CRS, even if the
+architect and the survey team used different CRSs for their models.
+
+The plan shows only the horizontal position. To check whether the
+threshold will be level with the path, the team also needs to know
+what each height is measured from.
+
+> **Which grid would a surveyor use in Paris?** A surveyor could use
+> the national Lambert-93 grid or choose a regional grid such as CC49
+> to reduce the difference between distances on the map and on the ground.
+> Both use [France’s RGF93 reference system](https://geodesie.ign.fr/que-sont-les-projections-lambert-93-et-coniques-conformes-9-zones).
+
+### What needs to travel with the scene?
+
+The team can already convert the survey into local coordinates and save
+the result as ordinary USD geometry and transforms. The scene will look
+right. If the team saves only that result, another application cannot
+recover the link to the survey from the geometry alone.
+
+That link matters as soon as the design changes. If the jury picks a
+better spot on the walk, the surveyor can measure it on the same grid.
+With the CRS and model placement recorded in USD, the architect’s
+application can put the entrance at the new spot without anyone having
+to line up the site again.
 
 ### The expanding scope of USD
 
-USD was originally designed for film production workflows,
-where scenes exist in an abstract coordinate space
-and absolute position on the Earth is irrelevant.
+OpenUSD lets teams assemble a scene from parts they maintain independently.
+A city can combine a new pavilion with terrain from a survey and a utility
+map from another department. Each source can keep its own coordinates.
+An application that understands the proposed conventions can bring all
+three into the same frame to check, for example, whether the foundations
+would cross a buried pipe.
 
-As USD adoption expands into AECO, GIS, defense, simulation,
-and digital twin applications through the AOUSD alliance,
-the need for geospatial positioning has become critical.
-These industries routinely work with coordinate reference systems,
-and their tools (ArcGIS, QGIS, FME, Bentley, Trimble, etc.)
-all expect CRS metadata on imported geometry.
-
-The glTF format has already recognized this need
-with its own geospatial extension proposal.
-IFC 5 is evaluating USD as a potential foundation.
-OpenUSD must provide a standard answer
-to the question "where is this scene?"
+Which stretches of the route get hottest in summer? An analyst can
+compare satellite measurements of surface temperature over several days
+without building a 3D model. Whether studying one neighborhood or a global
+climate grid, the analyst needs each reading to stay tied to its location
+and observation time as coordinates change.
 
 ## Problem statement
 
-### Placing 3D content on a celestial body
+USD transforms describe how parts of a scene relate to one another.
+OpenUSD lacks a standard way to say which CRS applies to each part
+and how to place it in that CRS. Teams that use custom properties or
+a separate file must agree on how each application will interpret them.
 
-To place a 3D model at a real-world location, three things are needed:
+What must two applications agree on when they use the same scene?
 
-1. **A Coordinate Reference System (CRS)** that defines
-   the mathematical relationship between coordinates and positions
-   on the Earth's surface (e.g., "UTM zone 11N" or "WGS 84 geographic").
+- **Which coordinates describe a place?** The tower’s position on the grid
+  uses a particular CRS. The entrance’s offsets are distances in the
+  model. Treating those offsets as grid coordinates would put the
+  entrance in the wrong place.
+- **Which parts of the scene share that placement?** A new sign attached
+  to the pavilion should move with it. A utility map with its own CRS
+  should still locate the pipes where the survey found them.
+- **How can the team check the result?** A survey tool and a simulation can
+  report the entrance in the same CRS. Their positions should agree
+  within a stated tolerance. Both could still be wrong, so the team
+  also checks the placement against independent survey measurements.
 
-2. **Coordinates** in that CRS
-   (e.g., Easting = 481,948.63 m, Northing = 3,768,393.52 m).
-
-3. **A binding mechanism** that associates the CRS
-   with the geometry in the scene graph.
-
-USD currently provides none of these as first-class features.
-Users must fall back to custom metadata, primvars,
-or out-of-band sidecar files to convey this information —
-all of which are opaque to USD's composition engine,
-rendering pipeline, and standard tooling.
-
-### Why this matters now
-
-1. **Data loss at interchange boundaries.**
-   CRS metadata stored in `customData` or proprietary attributes
-   is routinely stripped during USD export/import cycles
-   across different tools.
-
-2. **No standard for CRS inheritance.**
-   Without a defined inheritance model,
-   every prim in a large scene must redundantly carry CRS metadata,
-   or tools must implement ad-hoc resolution logic.
-
-3. **Precision hazards.**
-   A UTM easting of 481,948 m exceeds the useful range of `float32`,
-   and implementations store it in a `point3f` array anyway,
-   because nothing tells them not to.
-   The result is visible jitter and drift
-   in scenes that look correct on paper.
-
-4. **Multi-CRS composition is undefined.**
-   A cross-state pipeline spans UTM zones 11 and 12,
-   and a regional twin draws on imagery, terrain and vectors
-   that each arrive in their own CRS.
-   Today the only way to put them on one stage
-   is to convert them all first,
-   which is a cost the largest projects cannot pay.
-
-5. **Industry adoption is blocked.**
-   GIS vendors, AECO tool makers, and digital twin platforms
-   cannot fully adopt USD without a standard way to express CRS,
-   because it is a foundational requirement for their workflows.
+The proposal specifies what authors record and what applications should
+return, including how to report a conversion they cannot perform. The
+[next section](#background-coordinate-reference-systems) explains why
+a distance on the grid can differ from a distance on the ground.
 
 ## Background: Coordinate Reference Systems
 
@@ -294,11 +295,22 @@ outside the initial CRS-only scope.
 
 ## Case study for the WGS 84 approach
 
-WGS 84 (EPSG:4326) became dominant mainly because GPS uses it natively — every GPS receiver outputs coordinates in this datum. It is a global geodetic reference, so unlike national datums it works anywhere on Earth with one definition. The web mapping ecosystem reinforced this: GeoJSON mandates it, and most APIs and OGC standards default to it. Being a simple longitude/latitude geographic CRS makes it human-readable and easy to re-project from.
-
 ### Eiffel Tower example
 
-Currently, OpenUSD georeferencing relies on stage-level metadata to define the relationship between virtual and physical space. Consider a high-fidelity model of the Eiffel Tower:
+Return to the [pavilion site visit](#what-will-visitors-experience-as-they-approach-the-eiffel-tower).
+Suppose the architect records the latitude, longitude and ellipsoidal
+height of the center of the tower’s base in WGS 84. Can the surveyor
+now mark the entrance?
+
+Rotating the whole scene about the vertical axis through the tower’s
+center leaves that point fixed. The visitor still sees the same view
+from the bridge, but the entrance moves on the map. The surveyor needs
+the model’s orientation as well as its origin. Comparing the threshold
+with the path also requires a way to relate the ellipsoidal height to
+the elevations used on site.
+
+In this example the plan shows the model from above. Right on the plan
+is positive X and up the page is negative Z. The model uses these conventions.
 
 - Metrics: Authored at a scale of `metersPerUnit = 1.0`.
 - Orientation: Configured as Y-Up, a common legacy default in many DCC tools.
@@ -311,7 +323,7 @@ Currently, OpenUSD georeferencing relies on stage-level metadata to define the r
 
 The [omniGeospatial](https://docs.omniverse.nvidia.com/kit/docs/omni.usd.schema.geospatial/0.0.1/USD_SCHEMAS.html) schema (and [Hydra plugin](https://github.com/NVIDIA-Omniverse/OpenUSD-plugin-samples/tree/main/src/hydra-plugins#creating-a-custom-hydra-20-scene-index-for-geospatially-aware-transforms) as introduced by Nvidia Omniverse) georeferences such a model by applying a `WGS84ReferencePositionAPI` to a parent `Xform` prim.
 
-This establishes a global anchor using:
+For illustration, use the following coordinates for the model origin.
 
 - Latitude: 48.8584 N
 - Longitude: 2.2945 E
